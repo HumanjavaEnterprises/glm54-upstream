@@ -1,0 +1,65 @@
+[
+ {
+  "tokens": 1500,
+  "depth": 0.1,
+  "want": "4127",
+  "got": "4127",
+  "hit": true
+ },
+ {
+  "tokens": 1500,
+  "depth": 0.5,
+  "want": "4704",
+  "got": "4704",
+  "hit": true
+ },
+ {
+  "tokens": 1500,
+  "depth": 0.9,
+  "want": "5281",
+  "got": "5281",
+  "hit": true
+ },
+ {
+  "tokens": 3000,
+  "depth": 0.1,
+  "want": "6058",
+  "got": "6058",
+  "hit": true
+ },
+ {
+  "tokens": 3000,
+  "depth": 0.5,
+  "want": "6635",
+  "got": "6635",
+  "hit": true
+ },
+ {
+  "tokens": 3000,
+  "depth": 0.9,
+  "want": "7212",
+  "got": "7212",
+  "hit": true
+ },
+ {
+  "tokens": 7000,
+  "depth": 0.1,
+  "want": "7989",
+  "got": "7989",
+  "hit": true
+ },
+ {
+  "tokens": 7000,
+  "depth": 0.5,
+  "want": "8566",
+  "got": "8566",
+  "hit": true
+ },
+ {
+  "tokens": 7000,
+  "depth": 0.9,
+  "want": "9143",
+  "got": "9143",
+  "hit": true
+ }
+]

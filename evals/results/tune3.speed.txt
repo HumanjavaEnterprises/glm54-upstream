@@ -1,0 +1,5 @@
+pin:cache:share 28:36000:0.7:1  21.11 tok/s  (768 tokens)  VRAM 87616 MiB+80366 MiB  drafts 346/417 accepted
+pin:cache:share 28:36000:0.7:2  21.06 tok/s  (768 tokens)  VRAM 87617 MiB+80366 MiB  drafts 445/637 accepted
+pin:cache:share 28:54000:0.7  18.91 tok/s  (768 tokens)  VRAM 88472 MiB+89368 MiB
+pin:cache:share 26-34,39-47:80000:0.7  19.04 tok/s  (768 tokens)  VRAM 80395 MiB+88316 MiB
+pin:cache:share 26-30,39-43:108000:0.7  19.71 tok/s  (768 tokens)  VRAM 80347 MiB+88262 MiB

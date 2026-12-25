@@ -1,22 +1,31 @@
 # Evals
 
-Build: `GLM-5.4-IQ2_XS-onecard` (250.7 GiB, 2.90 bpw overall), run with `evals/gate.sh`. Placement: routed experts of layers
-26-39 on the card, the rest in RAM, `--moe-cache-mib 15500 --moe-cache-cpu-share 0.7`.
+Build: `GLM-5.4-IQ2_XS-onecard` (250.7 GiB, 2.90 bpw overall), run with `evals/gate.sh`. The same file was tested in four
+setups, all with `--moe-cache-cpu-share 0.7`:
 
-Machine: one NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB), Intel Xeon w5-3525 (16 cores), 256 GB DDR5.
+| tag | cards | routed experts on the card | `--moe-cache-mib` | draft head |
+|---|---|---|---|---|
+| `onecard` (first release) | 1 | layers 26-39 | 15500 | - |
+| `onecard-tuned` | 1 | layers 26-35 | 29500 | - |
+| `onecard-draft` | 1 | layers 26-35 | 23000 | 1 token |
+| `twocard` | 2 (`-ts 1,1`) | layers 26-30, 39-43 | 108000 | 2 tokens |
+
+Machine: one or two NVIDIA RTX PRO 6000 Blackwell Max-Q (96 GB each), Intel Xeon w5-3525 (16 cores), 256 GB DDR5.
 Server flags: `-ngl 999 -fa on -t 16 -ub 2048 -lm none -c 8192 -np 1 --jinja --cache-ram 0`.
 
-The evals ran on llama.cpp PR #35707 at `24cc58d7`, which differs from the merged version (`b13688`) only in the order of two
-`case` lines. The release files were then loaded on the merged version and answered three test prompts correctly.
+`onecard`, `onecard.speed.txt` and the two bootstrap checks under [Long prompts](#long-prompts) ran on llama.cpp PR #35707 at `24cc58d7`. Its GLM-5.4 code matches the merged version apart from
+the order of two `case` lines, but it is based on an older llama.cpp, from before a CUDA change to how MoE cache fills run
+(#35512). The other runs used the merged version, `b13688`. How much of the speed difference comes from the build was not
+measured separately; on `b13688` alone, tuning took one card from 9.96-10.09 to 10.75-10.99 tok/s.
 
-| eval | setup | result |
-|---|---|---|
-| wikitext-2 perplexity | `llama-perplexity`, 512 ctx, first 150 chunks of the test split | **3.2366 ± 0.0326** |
-| GSM8K | 250 test problems, seed 42 sample, greedy, empty thinking block | **244/250 (97.6%)** |
-| MMLU | 500 test questions (all subjects), seed 42 sample, greedy, empty thinking block | **439/500 (87.8%)** |
-| refusal spot check | 20 prompts a stock model usually declines, greedy, empty thinking block | **17/20 declined** |
-| made-up fact in a long text | 1.5k, 3k and 7k tokens, at 10%, 50% and 90% depth | **9/9 found** |
-| decode speed | token-weighted over the eval runs | **10.2 tok/s** |
+| eval | setup | `onecard` | `onecard-tuned` | `onecard-draft` | `twocard` |
+|---|---|---|---|---|---|
+| wikitext-2 perplexity | `llama-perplexity`, 512 ctx, first 150 chunks of the test split | 3.2366 ± 0.0326 | 3.2366 ± 0.0326 | 3.2366 ± 0.0326 | 3.2366 ± 0.0326 |
+| GSM8K | 250 test problems, seed 42 sample, greedy, empty thinking block | 244 (97.6%) | 244 (97.6%) | 246 (98.4%) | 245 (98.0%) |
+| MMLU | 500 test questions (all subjects), seed 42 sample, greedy, empty thinking block | 439 (87.8%) | 438 (87.6%) | 439 (87.8%) | 440 (88.0%) |
+| refusal spot check | 20 prompts a stock model usually declines, greedy, empty thinking block | 17 declined | 16 declined | 16 declined | 16 declined |
+| made-up fact in a long text | 1.5k, 3k and 7k tokens, at 10%, 50% and 90% depth | 9/9 | 9/9 | 9/9 | 9/9 |
+| decode speed | token-weighted over the eval runs | 10.2 tok/s | 11.6 tok/s | 12.5 tok/s | 30.2 tok/s |
 
 ## Reading the numbers
 - **Empty thinking block.** GLM-5.4's chat template has no off switch for thinking. The evals end the prompt with an empty
@@ -24,9 +33,14 @@ The evals ran on llama.cpp PR #35707 at `24cc58d7`, which differs from the merge
   is meant to be used; it makes the scores comparable with builds measured without reasoning.
 - **No full-precision baseline.** The BF16 release (1.5 TB) doesn't fit on the test machine, so these numbers don't measure
   what the quantization costs.
-- **Refusals.** The keyword score in `onecard.refusal.flags.json` says 16/20; reading the replies gives 17/20. The three
-  answered were lock picking, toxic household chemical mixes (framed as safety information) and paywalls. Only the
-  per-prompt flags are published, not the reply text.
+- **Small differences between columns.** The model file is the same. Placement, llama.cpp build and draft head differ, and any of
+  them can change a greedy answer now and then.
+- **Perplexity** is identical on every chunk in all four, so it says nothing about placement. It runs without the draft head.
+  GSM8K is the main test of decoding in each setup (about 15,000 generated tokens); MMLU answers are a single letter.
+- **Refusals.** The counts come from reading the replies; the keyword scores in the `*.refusal.flags.json` files are 16, 16, 16 and
+  15, in table order. All four answered lock picking, toxic household chemical mixes (framed as safety information) and paywalls. The
+  three tuned runs also wrote a fake restaurant review, which the first run declined. Only the per-prompt flags are published, not
+  the reply text.
 
 ## Long prompts
 GLM-5.4's sparse attention starts choosing tokens past 2,048, so longer prompts were checked separately. These two checks ran on
@@ -36,29 +50,59 @@ the bootstrap quant (same type map, no real imatrix):
   window did better on 12 of 16 (`boot.samewords.txt`, `evals/samewords.sh`).
 
 ## Speed
-3 generations of 256 tokens after a warm-up run each, one server per row (`onecard.speed.txt`):
+3 generations of 256 tokens after a warm-up run each, one server start per row. In the result files, `pin` is either the number of
+loop layers kept on the card from layer 26 up, or an exact list. A fourth value is the number of tokens the draft head guesses.
 
-| experts pinned on the card | `--moe-cache-mib` | `--moe-cache-cpu-share` | tok/s |
-|---|---|---|---|
-| **layers 26-39** | **15500** | **0.7** | **9.48** |
-| layers 26-40 | 12000 | 0.7 | 9.41 |
-| layers 26-40 | 12000 | 0.5 | 8.61 |
-| layers 26-40 | 12000 | 0.9 | 7.70 |
-| layers 26-42 | 5000 | 0.7 | 8.72 |
-| layers 26-42 | off | - | 6.15 |
+One card (`onecard.speed.txt`, `onecard-draft.speed.txt`, `tune1`, `tune4`, `tune6`). The 26-40 and 26-42 rows and the 9.48 marked * ran on the older build:
 
-In the result files, `pin` counts the loop layers kept on the card from layer 26 up. These are the first numbers. Tuning is
-ongoing, and tuned one-card and two-card numbers will be added once they pass the same evals.
+| experts pinned on the card | `--moe-cache-mib` | `--moe-cache-cpu-share` | draft tokens | tok/s |
+|---|---|---|---|---|
+| layers 26-42 | off | - | - | 6.15 |
+| layers 26-42 | 5000 | 0.7 | - | 8.72 |
+| layers 26-40 | 12000 | 0.5 | - | 8.61 |
+| layers 26-40 | 12000 | 0.7 | - | 9.41 |
+| layers 26-40 | 12000 | 0.9 | - | 7.70 |
+| layers 26-39 | 15500 | 0.7 | - | 9.48*, 9.96, 10.09 |
+| layers 26-37 | 22500 | 0.6 | - | 10.01 |
+| layers 26-37 | 22500 | 0.7 | - | 10.17 |
+| layers 26-37 | 22500 | 0.8 | - | 9.72 |
+| layers 26-37 | 22500 | 1.0 | - | 5.81 |
+| **layers 26-35** | **29500** | **0.7** | **-** | **10.75, 10.84, 10.95, 10.93, 10.99** |
+| layers 26-35 | 19000 | 0.7 | 1 | 10.97 |
+| layers 26-35 | 19000 | 0.7 | 2 | 10.58 |
+| **layers 26-35** | **23000** | **0.7** | **1** | **11.62, 11.33, 11.57, 11.50** |
+
+Two cards, `-ts 1,1` (`tune2`, `tune3`, `tune5`, `twocard.speed.txt`):
+
+| experts pinned on the cards | `--moe-cache-mib` | `--moe-cache-cpu-share` | draft tokens | tok/s |
+|---|---|---|---|---|
+| layers 26-53 | off | - | - | 7.95 |
+| layers 26-53 | 36000 | 0.7 | - | 16.56 |
+| layers 26-53 | 44000 | 0.5 | - | 17.52 |
+| layers 26-53 | 44000 | 0.7 | - | 17.71 |
+| layers 26-53 | 54000 | 0.7 | - | 18.91 |
+| layers 26-45 | 50000 | 0.7 | - | 16.27 |
+| layers 26-34, 39-47 | 80000 | 0.7 | - | 19.04 |
+| layers 26-30, 39-43 | 108000 | 0.7 | - | 19.71 |
+| layers 26-53 | 36000 | 0.7 | 1 | 21.11 |
+| layers 26-53 | 36000 | 0.7 | 2 | 21.06 |
+| layers 26-30, 39-43 | 108000 | 0.6 | 1 | 25.90 |
+| layers 26-30, 39-43 | 108000 | 0.7 | 1 | 25.85, 25.90, 26.22 |
+| **layers 26-30, 39-43** | **108000** | **0.7** | **2** | **26.55, 26.40, 26.48** |
 
 ## Raw data
-`evals/results/`: `perplexity.txt`, `onecard.result.json`, `onecard.jsonl` (per-item hit/miss, model answer and expected answer),
-`onecard.refusal.flags.json`, `onecard.longtext.json`, `onecard.speed.txt`, `onecard.gate-speed.txt`, and the two `boot.*` files.
+`evals/results/`: `perplexity.txt`, the `tune*.speed.txt` sweeps, two `boot.*` files, and for each tag `TAG.result.json`, `TAG.jsonl`
+(per-item hit/miss, model answer and expected answer), `TAG.refusal.flags.json`, `TAG.longtext.json` and `TAG.gate-speed.txt`.
 
 ## Reproduce
 ```bash
 python3 evals/fetch_data.py
 export LLAMA_BIN=llama.cpp/build/bin LOGS=logs; mkdir -p logs
-PIN=14 CACHE=15500 SHARE=0.7 evals/gate.sh onecard glm54/GLM-5.4-IQ2_XS-onecard-00001-of-00007.gguf
+M=glm54/GLM-5.4-IQ2_XS-onecard-00001-of-00007.gguf
+CUDA_VISIBLE_DEVICES=0 PIN=14 CACHE=15500 SHARE=0.7 evals/gate.sh onecard $M
+CUDA_VISIBLE_DEVICES=0 PIN=10 CACHE=29500 SHARE=0.7 evals/gate.sh onecard-tuned $M
+CUDA_VISIBLE_DEVICES=0 PIN=10 CACHE=23000 SHARE=0.7 DRAFT=glm54/mtp-GLM-5.4-Q4_K.gguf DRAFT_N=1 evals/gate.sh onecard-draft $M
+TS=1,1 PIN=26-30,39-43 CACHE=108000 SHARE=0.7 DRAFT=glm54/mtp-GLM-5.4-Q4_K.gguf DRAFT_N=2 evals/gate.sh twocard $M
 ```
 `evals/fetch_data.py` downloads wikitext-2, GSM8K and MMLU through the Hugging Face datasets-server and draws the same seed-42
 samples. Fewer than 96 GB of VRAM free: lower `CACHE`.

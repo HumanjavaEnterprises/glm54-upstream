@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gate.sh TAG MODEL.gguf — perplexity, long text, GSM8K 250, MMLU 500 and a refusal spot check, one 96 GB card.
+# gate.sh TAG MODEL.gguf — perplexity, long text, GSM8K 250, MMLU 500 and a refusal spot check, one 96 GB card, or two with TS=1,1.
 #   LLAMA_BIN=llama.cpp/build/bin LOGS=logs evals/gate.sh TAG MODEL     placement: PIN, CACHE, SHARE (serve.sh)
 #   thinking mode: EVAL_THINK (glmchat.py)
 set -u; E=$(cd "$(dirname "$0")" && pwd); TAG=$1 MODEL=$2; L=${LOGS:?set LOGS}; mkdir -p "$E/results"; . "$E/serve.sh"

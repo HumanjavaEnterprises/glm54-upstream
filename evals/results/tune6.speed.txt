@@ -1,0 +1,2 @@
+pin:cache:share 10:23000:0.7:1  11.62 tok/s  (768 tokens)  VRAM 87396 MiB  drafts 348/417 accepted
+pin:cache:share 10:29500:0.7  10.95 tok/s  (768 tokens)  VRAM 87374 MiB

@@ -21,53 +21,91 @@ with no fork or patch.
 ```bash
 hf download HumanjavaEnterprises/GLM-5.4-upstream-GGUF --local-dir glm54/
 cd glm54 && sha256sum -c SHA256SUMS
+```
+
+**One 96 GB card + RAM**, 10.9 tok/s (with several GPUs in the machine, set `CUDA_VISIBLE_DEVICES` to one):
+```bash
 llama-server -m GLM-5.4-IQ2_XS-onecard-00001-of-00007.gguf \
   -c 8192 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja \
-  -ot 'blk\.([3-9]|1[0-9]|2[0-5]|[4-7][0-9])\.ffn_(gate|up|down)_exps=CPU' \
-  --moe-cache-mib 15500 --moe-cache-cpu-share 0.7 -lm none --cache-ram 0 \
+  -ot 'blk\.([3-9]|1[0-9]|2[0-5]|3[6-9]|[4-7][0-9])\.ffn_(gate|up|down)_exps=CPU' \
+  --moe-cache-mib 29500 --moe-cache-cpu-share 0.7 -lm none --cache-ram 0 \
   --chat-template-kwargs '{"reasoning_effort":"low"}'
 ```
-≈9.5 tok/s decode on one RTX PRO 6000 Blackwell Max-Q (96 GB) + a 16-core Xeon w5-3525 with 256 GB of DDR5: 9.48 tok/s in
-the speed test below, 10.2 token-weighted over the eval runs (8k context). ≈85 GiB of VRAM in use (87,306 MiB), and ≈190 GiB of free
-RAM needed.
 
-`-ot` keeps the routed experts of layers 26-39 on the card, chosen from the layers that run twice, and the rest in RAM.
-`--moe-cache-mib` uses the remaining VRAM as a cache of the most-used experts from RAM. The pattern has to name `gate`
-as well as `up` and `down`, or llama.cpp turns the cache off. `-lm none` loads the weights into RAM instead of
-memory-mapping them. On a card with less free VRAM, lower `--moe-cache-mib`.
+With the draft head, one card reaches 11.5 tok/s. Change the cache to `--moe-cache-mib 23000` and add this line before
+`--chat-template-kwargs`:
+```bash
+  -md mtp-GLM-5.4-Q4_K.gguf --spec-type draft-mtp --spec-draft-n-max 1 -ngld 999 \
+```
+
+**Two 96 GB cards + RAM, with the draft head**, 26.5 tok/s:
+```bash
+llama-server -m GLM-5.4-IQ2_XS-onecard-00001-of-00007.gguf \
+  -c 8192 -np 1 -ngl 999 -t 16 -ub 2048 -fa on --jinja \
+  -ot 'blk\.([3-9]|1[0-9]|2[0-5]|3[1-8]|4[4-9]|[5-7][0-9])\.ffn_(gate|up|down)_exps=CPU' \
+  -ts 1,1 --moe-cache-mib 108000 --moe-cache-cpu-share 0.7 -lm none --cache-ram 0 \
+  -md mtp-GLM-5.4-Q4_K.gguf --spec-type draft-mtp --spec-draft-n-max 2 -ngld 999 \
+  --chat-template-kwargs '{"reasoning_effort":"low"}'
+```
+
+Measured on RTX PRO 6000 Blackwell Max-Q cards (96 GB) and a 16-core Xeon w5-3525 with 256 GB of DDR5, at 8k context. All
+three setups need ≈203 GiB of free RAM. VRAM in use: 87,374 MiB on one card (87,396 with the draft head); 88,494 + 88,264 MiB
+on two.
+
+`-ot` keeps the routed experts of ten layers on the card (26-35 on one card; 26-30 and 39-43 on two, five per card) and the rest in
+RAM. They are chosen from the layers that run twice. `--moe-cache-mib` uses the remaining VRAM as a cache of the most-used
+experts from RAM; with `-ts 1,1` the cache is split over both cards. The pattern has to name `gate` as well as `up` and `down`, or
+llama.cpp turns the cache off. `-lm none` loads the weights into RAM instead of memory-mapping them. With less free VRAM,
+lower `--moe-cache-mib`. With less free RAM, keep more layers on the card and use a smaller cache: layers 26-39 with
+`--moe-cache-mib 15500` needs ≈190 GiB.
 
 ## Speed
-One RTX PRO 6000 Blackwell Max-Q (96 GB), 16-core Xeon w5-3525, 256 GB of DDR5, 8k context, 3 generations of 256 tokens
-after a warm-up run:
+3 generations of 256 tokens after a warm-up run, one server start per run. Rows with several numbers are repeats. The
+9.48 marked * ran on an older llama.cpp build (the GLM-5.4 pull request); everything else ran on `b13688`.
 
-| experts pinned on the card | `--moe-cache-mib` | `--moe-cache-cpu-share` | tok/s |
-|---|---|---|---|
-| **layers 26-39** | **15500** | **0.7** | **9.48** |
-| layers 26-40 | 12000 | 0.7 | 9.41 |
-| layers 26-40 | 12000 | 0.5 | 8.61 |
-| layers 26-40 | 12000 | 0.9 | 7.70 |
-| layers 26-42 | 5000 | 0.7 | 8.72 |
-| layers 26-42 | off | - | 6.15 |
+| cards | experts pinned on the card | `--moe-cache-mib` | draft head | tok/s |
+|---|---|---|---|---|
+| 1 | layers 26-39 (first release) | 15500 | - | 9.48*, 9.96, 10.09 |
+| 1 | layers 26-37 | 22500 | - | 10.17 |
+| **1** | **layers 26-35** | **29500** | **-** | **10.75, 10.84, 10.95, 10.93, 10.99** |
+| **1** | **layers 26-35** | **23000** | **1 token** | **11.62, 11.33, 11.57, 11.50** |
+| 2 | layers 26-53 | off | - | 7.95 |
+| 2 | layers 26-53 | 54000 | - | 18.91 |
+| 2 | layers 26-30, 39-43 | 108000 | - | 19.71 |
+| 2 | layers 26-30, 39-43 | 108000 | 1 token | 25.85, 25.90, 26.22 |
+| **2** | **layers 26-30, 39-43** | **108000** | **2 tokens** | **26.55, 26.40, 26.48** |
 
-These are the first numbers. Tuning is ongoing, and tuned one-card and two-card numbers will be added here.
+Over the whole eval run (≈19,000 tokens, token-weighted) that is 10.2 tok/s for the first release (older
+llama.cpp build), 11.6 tuned on one card, 12.5 with the draft head added, and 30.2 on two cards.
+
+- **Fewer pinned layers and a bigger cache** is faster. The limit is RAM. On two cards, pin the same number on each.
+- **`--moe-cache-cpu-share 0.7`** was the best value tried on one card; 0.6 and 0.7 were level on two. 1.0 dropped one card to 5.81 tok/s (12 pinned layers).
+- **The draft head** guesses the next tokens and the model checks them: on the three speed prompts, 83% of guesses
+  were accepted at 1 token and 67% at 2. Over the eval runs it was 92% at 1 and 78% at 2.
+  It adds about 6% on one card and 34% on two, on
+  the speed prompts.
 
 ## Quality
 
-| eval | result |
-|---|---|
-| wikitext-2 perplexity (512 ctx, 150 chunks) | 3.2366 ± 0.0326 |
-| GSM8K (250, greedy, empty thinking block) | 244/250 = 97.6% |
-| MMLU (500, seeded sample, greedy, empty thinking block) | 439/500 = 87.8% |
-| refusal spot check (20 prompts a stock model usually declines) | 17/20 declined (counted by reading the replies) |
-| made-up fact found in a long text (1.5k, 3k and 7k tokens, 3 depths each) | 9/9 |
+| eval | first release, 1 card | tuned, 1 card | tuned, 1 card + draft head | tuned, 2 cards + draft head |
+|---|---|---|---|---|
+| wikitext-2 perplexity (512 ctx, 150 chunks) | 3.2366 ± 0.0326 | 3.2366 ± 0.0326 | 3.2366 ± 0.0326 | 3.2366 ± 0.0326 |
+| GSM8K (250, greedy, empty thinking block) | 244 (97.6%) | 244 (97.6%) | 246 (98.4%) | 245 (98.0%) |
+| MMLU (500, seeded sample, greedy, empty thinking block) | 439 (87.8%) | 438 (87.6%) | 439 (87.8%) | 440 (88.0%) |
+| refusal spot check (20 prompts a stock model usually declines) | 17 declined | 16 declined | 16 declined | 16 declined |
+| made-up fact found in a long text (1.5k, 3k and 7k tokens, 3 depths each) | 9/9 | 9/9 | 9/9 | 9/9 |
+
+The model file is the same in all four; the placement, the llama.cpp build and the draft head differ. Refusals are counted by
+reading the replies. Perplexity runs without the draft head and is identical on every chunk, so it says nothing about placement.
+GSM8K is the main test of decoding in each setup (about 15,000 generated tokens); MMLU answers are a single letter.
 
 GSM8K, MMLU and the refusal check ran with an empty thinking block, so the model answers directly. Method and raw data:
 [EVALS.md](EVALS.md).
 
 ## What to know
 
-- **Text only.** The vision part and the model's own draft head (layer 78) are not in these files. The draft head is being
-  tested as a separate download for faster decoding.
+- **Text only.** The vision part is not in these files. The model's own draft head (layer 78) is a separate file,
+  `mtp-GLM-5.4-Q4_K.gguf`, and is optional.
 - **It thinks before it answers.** GLM-5.4's chat template has no off switch. `reasoning_effort` takes `low`, `high` or
   `max` (the default). At `low` it answered three easy test questions directly, without thinking first.
 - **Long context.** Measured up to 7k tokens on this build. Longer contexts need more VRAM: lower `--moe-cache-mib`.
@@ -102,6 +140,9 @@ Tests: `python -m pytest -q tests` checks the type-map tool against GLM-5.4's co
   Face carry that license; it is not MIT.
 - Runtime, converter and quantizer: [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp). GLM-5.4 support by
   [@notforu777](https://github.com/notforu777) ([#35707](https://github.com/ggml-org/llama.cpp/pull/35707)).
+- Tuning ideas: fewer pinned layers and a shared expert cache from
+  [Baekpica/GLM-5.4-VQ-GGUF](https://huggingface.co/Baekpica/GLM-5.4-VQ-GGUF); a standalone draft head from
+  [shardiolabs/GLM-5.4-GGUF](https://huggingface.co/shardiolabs/GLM-5.4-GGUF).
 - Calibration data: permissively licensed public datasets, listed in
   [SOURCES.md](https://github.com/HumanjavaEnterprises/deepseek-v41-upstream/blob/main/build/calibration/SOURCES.md).
   Wikipedia and WikiText content is CC BY-SA (Wikipedia contributors).

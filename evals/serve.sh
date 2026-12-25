@@ -1,4 +1,4 @@
-# source this: sets PL (placement) and COMMON for one 96 GB card, from MODEL, PIN, CACHE, SHARE, CTX.
+# source this: sets PL (placement) and COMMON for one 96 GB card (two with TS=1,1), from MODEL, PIN, CACHE, SHARE, CTX.
 # PIN loop layers' experts, from block 26 up, stay on the card (default 17); the rest are in RAM, with an LRU cache on
 # the card when CACHE (MiB) > 0. The regex must name gate too, or the cache turns itself off.
 BIN=${LLAMA_BIN:?set LLAMA_BIN to llama.cpp/build/bin}; PORT=${PORT:-18927}; PIN=${PIN:-17}; CACHE=${CACHE:-0}

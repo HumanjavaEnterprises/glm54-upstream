@@ -1,0 +1,3 @@
+pin:cache:share 26-30,39-43:108000:0.7:1  25.85 tok/s  (768 tokens)  VRAM 88495 MiB+88264 MiB  drafts 346/417 accepted
+pin:cache:share 26-30,39-43:108000:0.7:2  26.55 tok/s  (768 tokens)  VRAM 88495 MiB+88264 MiB  drafts 436/653 accepted
+pin:cache:share 26-30,39-43:108000:0.6:1  25.90 tok/s  (768 tokens)  VRAM 88495 MiB+88264 MiB  drafts 343/421 accepted

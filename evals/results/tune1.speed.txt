@@ -1,0 +1,7 @@
+pin:cache:share 14:15500:0.7  9.96 tok/s  (768 tokens)  VRAM 87466 MiB
+pin:cache:share 12:22500:0.7  10.17 tok/s  (768 tokens)  VRAM 87418 MiB
+pin:cache:share 10:29500:0.7  10.75 tok/s  (768 tokens)  VRAM 87374 MiB
+pin:cache:share 12:22500:0.6  10.01 tok/s  (768 tokens)  VRAM 87418 MiB
+pin:cache:share 12:22500:0.8  9.72 tok/s  (768 tokens)  VRAM 87418 MiB
+pin:cache:share 12:22500:1.0  5.81 tok/s  (768 tokens)  VRAM 87418 MiB
+pin:cache:share 14:15500:0.7  10.09 tok/s  (768 tokens)  VRAM 87466 MiB

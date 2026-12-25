@@ -43,6 +43,13 @@ with 320 of 337 chunks done, and the last 17 were left out.
 **Counting chunks:** `llama-imatrix` counts each chunk twice for the layers that run twice, so `chunk_count` in the file reads
 640. `run-imatrix.sh` counts from block 3, which runs once, when it resumes.
 
+## Draft head (optional)
+GLM-5.4 ships a layer that guesses the next tokens (layer 78). llama.cpp's converter refuses to export it for GLM-5.4, but the
+layer is built like GLM-5.2's, which llama.cpp already runs. `convert-mtp.py` writes it as its own GGUF under that architecture
+(`glm-dsa`), and `make-draft.sh OUT.gguf` runs the export and quantizes it (experts Q4_K, the rest Q8_0; 7.2 GiB). Stock llama.cpp
+loads it with `-md OUT.gguf --spec-type draft-mtp`. `make-draft.sh` takes `PY` (Python with llama.cpp's converter requirements),
+`LLAMA` (llama.cpp tree), `SRC` (the BF16 safetensors), `W` (work dir with `bf16/`) and `QUANT` (path to `llama-quantize`).
+
 ## Checking llama.cpp's GLM-5.4 against transformers
 Before the download, a tiny random GLM-5.4 was converted and its output compared with transformers. Short prompts match. On
 prompts long enough for the sparse attention to start choosing tokens, the outputs differ by 1.6% (median), up to 9.5%. The likely
