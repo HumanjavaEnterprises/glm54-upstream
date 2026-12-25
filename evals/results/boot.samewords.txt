@@ -1,0 +1,17 @@
+slice  0  short   1.905  long   1.927
+slice  1  short   2.470  long   2.405
+slice  2  short   3.224  long   3.193
+slice  3  short   3.804  long   3.556
+slice  4  short   2.137  long   1.987
+slice  5  short   2.263  long   2.272
+slice  6  short   1.507  long   1.488
+slice  7  short   1.568  long   1.537
+slice  8  short   2.205  long   2.200
+slice  9  short   2.453  long   2.341
+slice 10  short   2.545  long   2.506
+slice 11  short   2.624  long   2.533
+slice 12  short   2.860  long   2.765
+slice 13  short   4.698  long   4.952
+slice 14  short   4.485  long   4.547
+slice 15  short   3.893  long   3.770
+perplexity on the same words: short 2.641, long 2.593; long is better in 12/16; loss change -0.0183 +/- 0.0079
