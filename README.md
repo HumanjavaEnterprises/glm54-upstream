@@ -48,12 +48,12 @@ llama-server -m GLM-5.4-IQ2_XS-onecard-00001-of-00007.gguf \
   --chat-template-kwargs '{"reasoning_effort":"low"}'
 ```
 
-Measured on RTX PRO 6000 Blackwell Max-Q cards (96 GB) and a 16-core Xeon w5-3525 with 256 GB of DDR5, at 8k context. All
-three setups need ≈203 GiB of free RAM. VRAM in use: 87,374 MiB on one card (87,396 with the draft head); 88,494 + 88,264 MiB
+Measured on RTX PRO 6000 Blackwell Max-Q cards (96 GB) and a 16-core Xeon w5-3525 with 256 GB of DDR5, at 8k context. This
+build's three setups need ≈203 GiB of free RAM. VRAM in use: 87,374 MiB on one card (87,396 with the draft head); 88,494 + 88,264 MiB
 on two.
 
-`-ot` keeps the routed experts of ten layers on the card (26-35 on one card; 26-30 and 39-43 on two, five per card) and the rest in
-RAM. They are chosen from the layers that run twice. `--moe-cache-mib` uses the remaining VRAM as a cache of the most-used
+In this build's three setups, `-ot` keeps the routed experts of ten layers on the card (26-35 on one card; 26-30 and 39-43 on two, five per card) and
+the rest in RAM. They are chosen from the layers that run twice. `--moe-cache-mib` uses the remaining VRAM as a cache of the most-used
 experts from RAM; with `-ts 1,1` the cache is split over both cards. The pattern has to name `gate` as well as `up` and `down`, or
 llama.cpp turns the cache off. `-lm none` loads the weights into RAM instead of memory-mapping them. With less free VRAM,
 lower `--moe-cache-mib`. With less free RAM, keep more layers on the card and use a smaller cache: layers 26-39 with
@@ -69,11 +69,18 @@ lower `--moe-cache-mib`. With less free RAM, keep more layers on the card and us
 | 1 | layers 26-37 | 22500 | - | 10.17 |
 | **1** | **layers 26-35** | **29500** | **-** | **10.75, 10.84, 10.95, 10.93, 10.99** |
 | **1** | **layers 26-35** | **23000** | **1 token** | **11.62, 11.33, 11.57, 11.50** |
+| **1** | **layers 26-27, [Xylolabs IQ2_S](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) weights** | **57000** | **1 token** | **17.53** |
 | 2 | layers 26-53 | off | - | 7.95 |
 | 2 | layers 26-53 | 54000 | - | 18.91 |
 | 2 | layers 26-30, 39-43 | 108000 | - | 19.71 |
 | 2 | layers 26-30, 39-43 | 108000 | 1 token | 25.85, 25.90, 26.22 |
 | **2** | **layers 26-30, 39-43** | **108000** | **2 tokens** | **26.55, 26.40, 26.48** |
+
+- **The IQ2_S row** uses Xylolabs' smaller quant (217 GiB) with this repo's draft head. Measured in the same session, this build gave 11.00 tok/s, or
+  11.89 with the draft head. Over 8 tasks IQ2_S was 44.8% faster than this build with the draft head (geometric mean, single runs). Scores are a little lower,
+  with no significant difference: GSM8K 242/250 (this build 244, 246 with the draft head), MMLU 433/500 (438, 439), the same 16/20 refusals.
+  Command and limits: [model card](https://huggingface.co/HumanjavaEnterprises/GLM-5.4-upstream-GGUF#faster-option-xylolabs-iq2_s--the-draft-head).
+  Weights: GLM-5.4 License, Copyright (c) 2026 Z.AI; quantization Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
 Over the whole eval run (≈19,000 tokens, token-weighted) that is 10.2 tok/s for the first release (older
 llama.cpp build), 11.6 tuned on one card, 12.5 with the draft head added, and 30.2 on two cards.
