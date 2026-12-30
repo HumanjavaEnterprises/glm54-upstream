@@ -2,7 +2,7 @@
 # PIN loop layers' experts, from block 26 up, stay on the card (default 17); the rest are in RAM, with an LRU cache on
 # the card when CACHE (MiB) > 0. The regex must name gate too, or the cache turns itself off.
 BIN=${LLAMA_BIN:?set LLAMA_BIN to llama.cpp/build/bin}; PORT=${PORT:-18927}; PIN=${PIN:-17}; CACHE=${CACHE:-0}
-# PIN is a count, or an exact list of layers such as 26-30,39-43. DRAFT_N > 0 adds the draft model in DRAFT (GGUF); SPEC_TYPE: draft-mtp or draft-dflash2.
+# PIN is a count, or an exact list of layers such as 26-30,39-43. DRAFT_N > 0 adds the draft model in DRAFT (GGUF); SPEC_TYPE: draft-mtp, or draft-dflash2, which needs llama.cpp PR #35983 (open).
 CPU_LAYERS=$(python3 -c '
 import sys; p = sys.argv[1]; on = set(range(26, 26 + int(p))) if p.isdigit() else set()
 if not on and not p.isdigit():

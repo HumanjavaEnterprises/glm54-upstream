@@ -90,9 +90,57 @@ Two cards, `-ts 1,1` (`tune2`, `tune3`, `tune5`, `twocard.speed.txt`):
 | layers 26-30, 39-43 | 108000 | 0.7 | 1 | 25.85, 25.90, 26.22 |
 | **layers 26-30, 39-43** | **108000** | **0.7** | **2** | **26.55, 26.40, 26.48** |
 
+## Faster option: Xylolabs IQ2_S + the draft head
+`iq2s-draft` is a different model file: [Xylolabs' IQ2_S](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) (rev `77f2c069`, 217 GiB) with this repo's draft head. One card,
+layers 26-27 on it, `--moe-cache-mib 57000`, 1 draft token, llama.cpp `b13688`, otherwise the same flags and machine. Each score is paired
+question by question with the two one-card setups of this build (exact McNemar test):
+
+| eval | `iq2s-draft` | against `onecard-tuned` | against `onecard-draft` |
+|---|---|---|---|
+| GSM8K (250) | 242 (96.8%) | 244: 3 lost, 1 gained, p = 0.625 | 246: 4 lost, 0 gained, p = 0.125 |
+| MMLU (500) | 433 (86.6%) | 438: 16 lost, 11 gained, p = 0.442 | 439: 16 lost, 10 gained, p = 0.327 |
+| refusal spot check (20) | 16 declined | 16 declined | 16 declined |
+
+The scores are a little lower, with no statistically significant difference. That is not proof of equal quality: the 95% interval for MMLU against
+`onecard-tuned` is -3.0 to +1.0 points. The refusal count comes from reading the replies, and the four prompts it answered are the same as in the tuned runs
+above. Perplexity and long texts were not tested on IQ2_S.
+
+Speed test as above, all rows from one session (`iq2s-draft.speed.txt`; this build's rows: `iq2s-control.speed.txt`):
+
+| model | experts pinned on the card | `--moe-cache-mib` | draft tokens | tok/s |
+|---|---|---|---|---|
+| this build | layers 26-35 | 29500 | - | 11.00 |
+| this build | layers 26-35 | 23000 | 1 | 11.89 |
+| IQ2_S | layers 26-27 | 63500 | - | 14.71 |
+| IQ2_S | layers 26-29 | 58500 | - | 14.86 |
+| IQ2_S | layers 26-35 | 43000 | - | 14.33 |
+| IQ2_S | layers 26-35 | 36500 | 1 | 15.98 |
+| IQ2_S | layers 26-29 | 52000 | 1 | 17.08 |
+| **IQ2_S** | **layers 26-27** | **57000** | **1** | **17.53** |
+
+Eight single tasks, each run twice, tok/s of the second run (`iq2s-draft.tasks.json`, which also has the first runs and both models without the draft head):
+
+| task | this build + draft head | IQ2_S + draft head | gain |
+|---|---|---|---|
+| short explanation (256 tokens) | 11.8 | 18.0 | +53% |
+| Python class with tests (256 tokens) | 11.3 | 16.7 | +47% |
+| history summary (256 tokens) | 12.5 | 17.6 | +41% |
+| rename a variable in a file | 10.6 | 14.9 | +40% |
+| add docstrings to a file | 10.3 | 13.8 | +34% |
+| quote a text word for word | 13.0 | 19.7 | +51% |
+| fix a small function | 11.2 | 16.5 | +48% |
+| short essay | 11.8 | 17.1 | +45% |
+| geometric mean | | | +44.8% |
+
+The renamed file and the quoted text were exactly right in both setups. Every speed row is a single run. Runs with 0.6 or more of a CPU core
+in use by other programs carry `other_cpu_cores` in the file; in this table that is only the IQ2_S docstring row (0.9 of a core).
+Only `iq2s-draft` went through the evals, not the other IQ2_S rows.
+The script for these eight tasks is not in this repo; `iq2s-draft.tasks.json` has its timings and counts.
+
 ## Raw data
 `evals/results/`: `perplexity.txt`, the `tune*.speed.txt` sweeps, two `boot.*` files, and for each tag `TAG.result.json`, `TAG.jsonl`
-(per-item hit/miss, model answer and expected answer), `TAG.refusal.flags.json`, `TAG.longtext.json` and `TAG.gate-speed.txt`.
+(per-item hit/miss, model answer and expected answer), `TAG.refusal.flags.json`, `TAG.longtext.json` and `TAG.gate-speed.txt`. `iq2s-draft` has no `longtext.json`, and adds `iq2s-draft.speed.txt`,
+`iq2s-control.speed.txt` and `iq2s-draft.tasks.json` (token counts and times per task, no reply text).
 
 ## Reproduce
 ```bash
@@ -103,6 +151,7 @@ CUDA_VISIBLE_DEVICES=0 PIN=14 CACHE=15500 SHARE=0.7 evals/gate.sh onecard $M
 CUDA_VISIBLE_DEVICES=0 PIN=10 CACHE=29500 SHARE=0.7 evals/gate.sh onecard-tuned $M
 CUDA_VISIBLE_DEVICES=0 PIN=10 CACHE=23000 SHARE=0.7 DRAFT=glm54/mtp-GLM-5.4-Q4_K.gguf DRAFT_N=1 evals/gate.sh onecard-draft $M
 TS=1,1 PIN=26-30,39-43 CACHE=108000 SHARE=0.7 DRAFT=glm54/mtp-GLM-5.4-Q4_K.gguf DRAFT_N=2 evals/gate.sh twocard $M
+CUDA_VISIBLE_DEVICES=0 PIN=2 CACHE=57000 SHARE=0.7 DRAFT=glm54/mtp-GLM-5.4-Q4_K.gguf DRAFT_N=1 evals/gate.sh iq2s-draft glm54-iq2s/GLM-5.4-IQ2_S-00001-of-00006.gguf
 ```
 `evals/fetch_data.py` downloads wikitext-2, GSM8K and MMLU through the Hugging Face datasets-server and draws the same seed-42
-samples. Fewer than 96 GB of VRAM free: lower `CACHE`.
+samples. `gate.sh` also runs perplexity and the long texts, which the `iq2s-draft` run left out. Fewer than 96 GB of VRAM free: lower `CACHE`.
