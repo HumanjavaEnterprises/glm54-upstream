@@ -69,6 +69,7 @@ lower `--moe-cache-mib`. With less free RAM, keep more layers on the card and us
 | 1 | layers 26-37 | 22500 | - | 10.17 |
 | **1** | **layers 26-35** | **29500** | **-** | **10.75, 10.84, 10.95, 10.93, 10.99** |
 | **1** | **layers 26-35** | **23000** | **1 token** | **11.62, 11.33, 11.57, 11.50** |
+| 1 | layers 26-29, [Xylolabs IQ2_S](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) weights | 58500 | - | 14.86 |
 | **1** | **layers 26-27, [Xylolabs IQ2_S](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) weights** | **57000** | **1 token** | **17.53** |
 | 2 | layers 26-53 | off | - | 7.95 |
 | 2 | layers 26-53 | 54000 | - | 18.91 |
@@ -76,9 +77,14 @@ lower `--moe-cache-mib`. With less free RAM, keep more layers on the card and us
 | 2 | layers 26-30, 39-43 | 108000 | 1 token | 25.85, 25.90, 26.22 |
 | **2** | **layers 26-30, 39-43** | **108000** | **2 tokens** | **26.55, 26.40, 26.48** |
 
-- **The IQ2_S row** uses Xylolabs' smaller quant (217 GiB) with this repo's draft head. Measured in the same session, this build gave 11.00 tok/s, or
-  11.89 with the draft head. Over 8 tasks IQ2_S was 44.8% faster than this build with the draft head (geometric mean, single runs). Scores are a little lower,
+- **The IQ2_S rows** use Xylolabs' smaller quant (217 GiB), without and with this repo's draft head. Measured in the same session, this build gave 11.00 tok/s, or
+  11.89 with the draft head. Over 8 tasks IQ2_S + draft head was 44.8% faster than this build with the draft head (geometric mean, single runs). That compares two
+  different quants, not two settings of one file. Without the draft head on either side it is 33.6%, and on IQ2_S the draft head adds about 19%, each at its
+  fastest setting tried.
+  Scores with the draft head are a little lower,
   with no significant difference: GSM8K 242/250 (this build 244, 246 with the draft head), MMLU 433/500 (438, 439), the same 16/20 refusals.
+  It gives the same MMLU answer as this build on 466 of 500 questions (93.2%), with 27 right/wrong flips. Any two of this build's four setups agree on 498 to 500,
+  with 0 to 2 flips. IQ2_S without the draft head has not been through the evals.
   Command and limits: [model card](https://huggingface.co/HumanjavaEnterprises/GLM-5.4-upstream-GGUF#faster-option-xylolabs-iq2_s--the-draft-head).
   Weights: GLM-5.4 License, Copyright (c) 2026 Z.AI; quantization Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
@@ -109,6 +115,23 @@ GSM8K is the main test of decoding in each setup (about 15,000 generated tokens)
 GSM8K, MMLU and the refusal check ran with an empty thinking block, so the model answers directly. Method and raw data:
 [EVALS.md](EVALS.md).
 
+### Closeness to full precision (measured by Xylolabs)
+Mean KL divergence from the BF16 original, lower is closer. **These are Xylolabs' measurements, not this repo's**, from their [BENCHMARKS.md](https://huggingface.co/Xylolabs/GLM-5.4-GGUF/blob/77f2c06921c5169a4d32045f133207843bcdd475/BENCHMARKS.md):
+
+| file | size | thinking replies A | thinking replies B | WikiText-2 | held-out (Korean Wikipedia, code) | chat, empty thinking block | same top token, replies A |
+|---|---|---|---|---|---|---|---|
+| Xylolabs IQ2_M | 268.5 GB | 0.0620 | 0.0545 | 0.1244 | 0.0944 | 0.3636 | 93.67% |
+| **this build (IQ2_XS)** | 269.2 GB | 0.0960 | 0.0898 | 0.2713 | 0.1736 | 0.4574 | 92.06% |
+| Xylolabs IQ2_S | 232.9 GB | 0.1049 | 0.0893 | 0.2284 | 0.1398 | 0.4782 | 91.82% |
+
+At the same size, Xylolabs' IQ2_M is closer to BF16 than this build on all five texts. Their IQ2_S is 36 GB smaller than this build and still closer on three
+texts (replies B, WikiText-2 and held-out); this build is closer on replies A and chat.
+
+Their method: BF16 probabilities from a PyTorch version that loads one layer at a time, compared over the second half of each window of text. Replies A and B
+are 24 and 19 windows of 1,024 tokens, written by an earlier Xylolabs IQ3_S and by a shardiolabs quant (LoopAware-IQ2). WikiText-2 is 80 windows of 512 tokens. Held-out and chat are 40 windows
+each; their length is not given. This build was scored by their PyTorch reader and the other two in llama.cpp; where both ran, they differ by at most 1.1%. No error ranges are given, and the results have
+not been reproduced here. A KL measurement against BF16 is being built for this repo.
+
 ## What to know
 
 - **Text only.** The vision part is not in these files. The model's own draft head (layer 78) is a separate file,
@@ -116,8 +139,8 @@ GSM8K, MMLU and the refusal check ran with an empty thinking block, so the model
 - **It thinks before it answers.** GLM-5.4's chat template has no off switch. `reasoning_effort` takes `low`, `high` or
   `max` (the default). At `low` it answered three easy test questions directly, without thinking first.
 - **Long context.** Measured up to 7k tokens on this build. Longer contexts need more VRAM: lower `--moe-cache-mib`.
-- **How close it stays to full precision hasn't been measured.** The BF16 original (1.5 TB) doesn't fit on the test
-  machine, so there is no local full-precision baseline.
+- **Closeness to full precision** was measured by Xylolabs, not by this repo. Their same-size IQ2_M is closer to the BF16 original on all five
+  of their texts: see [the numbers](#closeness-to-full-precision-measured-by-xylolabs). A KL measurement against BF16 is being built for this repo.
 - **Tool calls** have not been tested on this build.
 
 **Comparison numbers wanted.** Results from larger setups, speed numbers on other hardware, and tweaks that raise tokens per

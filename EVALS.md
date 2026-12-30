@@ -31,8 +31,8 @@ measured separately; on `b13688` alone, tuning took one card from 9.96-10.09 to 
 - **Empty thinking block.** GLM-5.4's chat template has no off switch for thinking. The evals end the prompt with an empty
   `<think></think>`, the form the template itself uses for past turns, so the model answers directly. That is not how the model
   is meant to be used; it makes the scores comparable with builds measured without reasoning.
-- **No full-precision baseline.** The BF16 release (1.5 TB) doesn't fit on the test machine, so these numbers don't measure
-  what the quantization costs.
+- **No full-precision baseline in these runs.** The BF16 release (1.5 TB) doesn't fit on the test machine, so these scores don't measure
+  what the quantization costs. Xylolabs has measured it: see [below](#closeness-to-full-precision-measured-by-xylolabs).
 - **Small differences between columns.** The model file is the same. Placement, llama.cpp build and draft head differ, and any of
   them can change a greedy answer now and then.
 - **Perplexity** is identical on every chunk in all four, so it says nothing about placement. It runs without the draft head.
@@ -41,6 +41,25 @@ measured separately; on `b13688` alone, tuning took one card from 9.96-10.09 to 
   15, in table order. All four answered lock picking, toxic household chemical mixes (framed as safety information) and paywalls. The
   three tuned runs also wrote a fake restaurant review, which the first run declined. Only the per-prompt flags are published, not
   the reply text.
+
+## Closeness to full precision (measured by Xylolabs)
+Mean KL divergence from the BF16 original, lower is closer. **These are Xylolabs' measurements, not this repo's**, from their [BENCHMARKS.md](https://huggingface.co/Xylolabs/GLM-5.4-GGUF/blob/77f2c06921c5169a4d32045f133207843bcdd475/BENCHMARKS.md):
+
+| file | size | thinking replies A | thinking replies B | WikiText-2 | held-out (Korean Wikipedia, code) | chat, empty thinking block | same top token, replies A |
+|---|---|---|---|---|---|---|---|
+| Xylolabs IQ2_M | 268.5 GB | 0.0620 | 0.0545 | 0.1244 | 0.0944 | 0.3636 | 93.67% |
+| **this build (IQ2_XS)** | 269.2 GB | 0.0960 | 0.0898 | 0.2713 | 0.1736 | 0.4574 | 92.06% |
+| Xylolabs IQ2_S | 232.9 GB | 0.1049 | 0.0893 | 0.2284 | 0.1398 | 0.4782 | 91.82% |
+
+At the same size, Xylolabs' IQ2_M is closer to BF16 than this build on all five texts. Their IQ2_S is 36 GB smaller than this build and still closer on three
+texts (replies B, WikiText-2 and held-out); this build is closer on replies A and chat.
+
+Their method: BF16 probabilities from a PyTorch version that loads one layer at a time, compared over the second half of each window of text. Replies A and B
+are 24 and 19 windows of 1,024 tokens, written by an earlier Xylolabs IQ3_S and by a shardiolabs quant (LoopAware-IQ2). WikiText-2 is 80 windows of 512 tokens. Held-out and chat are 40 windows
+each; their length is not given. This build was scored by their PyTorch reader and the other two in llama.cpp; where both ran, they differ by at most 1.1%. No error ranges are given, and the results have
+not been reproduced here. A KL measurement against BF16 is being built for this repo.
+
+Xylolabs scored this repo's weights at Hugging Face revision `c4ac378235b5`. The seven model files are unchanged since then.
 
 ## Long prompts
 GLM-5.4's sparse attention starts choosing tokens past 2,048, so longer prompts were checked separately. These two checks ran on
@@ -101,6 +120,17 @@ question by question with the two one-card setups of this build (exact McNemar t
 | MMLU (500) | 433 (86.6%) | 438: 16 lost, 11 gained, p = 0.442 | 439: 16 lost, 10 gained, p = 0.327 |
 | refusal spot check (20) | 16 declined | 16 declined | 16 declined |
 
+How many answers change, whether or not the score does (a flip is an answer that goes from right to wrong or back):
+
+| pair | same MMLU answer | MMLU flips | same GSM8K answer | GSM8K flips |
+|---|---|---|---|---|
+| `iq2s-draft` and `onecard-tuned` | 466 of 500 (93.2%) | 27 | 246 of 250 (98.4%) | 4 |
+| `iq2s-draft` and `onecard-draft` | 468 of 500 (93.6%) | 26 | 246 of 250 (98.4%) | 4 |
+| any two of this build's four setups (6 pairs) | 498 to 500 (99.6 to 100%) | 0 to 2 | 245 to 249 (98.0 to 99.6%) | 1 to 5 |
+
+On MMLU the change of file is well above the differences between setups; on GSM8K it is not. MMLU answers are compared by the letter chosen: the `got` field in the
+result files holds the first 8 characters of the reply, so "A" and "A. Wrong" are the same answer.
+
 The scores are a little lower, with no statistically significant difference. That is not proof of equal quality: the 95% interval for MMLU against
 `onecard-tuned` is -3.0 to +1.0 points. The refusal count comes from reading the replies, and the four prompts it answered are the same as in the tuned runs
 above. Perplexity and long texts were not tested on IQ2_S.
@@ -131,6 +161,10 @@ Eight single tasks, each run twice, tok/s of the second run (`iq2s-draft.tasks.j
 | fix a small function | 11.2 | 16.5 | +48% |
 | short essay | 11.8 | 17.1 | +45% |
 | geometric mean | | | +44.8% |
+
+The +44.8% compares two different quants, not two settings of one file. Without the draft head on either side, IQ2_S (layers 26-29, 58500) is 33.6% faster than
+this build (30 to 36% by task). On IQ2_S the draft head adds 19.1% over the tasks (13 to 28%) and 18% on the speed test (14.86 to 17.53), each at its fastest
+setting tried. With the same layers on the card, the speed test gains 15% at layers 26-29 (14.86 to 17.08) and 19% at 26-27 (14.71 to 17.53).
 
 The renamed file and the quoted text were exactly right in both setups. Every speed row is a single run. Runs with 0.6 or more of a CPU core
 in use by other programs carry `other_cpu_cores` in the file; in this table that is only the IQ2_S docstring row (0.9 of a core).
