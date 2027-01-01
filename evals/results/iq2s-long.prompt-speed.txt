@@ -1,0 +1,10 @@
+Xylolabs IQ2_S + draft head, -c 67584, stock llama.cpp 29bf7a1b, one RTX PRO 6000 Blackwell Max-Q (300 W limit, Gen4 link), 2026-12-30, one session.
+Prompt tok/s, cold, mean +- sd of 3, 3 and 2 repeats. The 65536 column includes repeats disturbed by other programs.
+
+row          -b and -ub  --moe-cache-mib  4096             16384            65536            VRAM MiB
+ub2048       2048        57000            183.02 +- 0.84   168.62 +- 0.14   152.98 +- 0.02   94113
+ub2048-end   2048        57000            182.94 +- 0.93   168.56 +- 0.32   152.93 +- 0.01   94113
+ub4096       4096        53500            273.26 +- 0.71   249.04 +- 0.27   213.15 +- 0.08   95375
+
+Writing speed, ub4096 against the two 2048 rows, geometric mean of 7 of the 8 tasks (the eighth was disturbed in both runs):
+first run +0.9% and +0.8%, second run +0.2% and -0.0%.
