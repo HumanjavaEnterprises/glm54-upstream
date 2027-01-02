@@ -19,8 +19,8 @@ with no fork or patch.
 
 ## Run it
 ```bash
-hf download HumanjavaEnterprises/GLM-5.4-upstream-GGUF --local-dir glm54/
-cd glm54 && sha256sum -c SHA256SUMS
+hf download HumanjavaEnterprises/GLM-5.4-upstream-GGUF --exclude "GLM-5.4-IQ2_S-*" --local-dir glm54/
+cd glm54 && sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 **One 96 GB card + RAM**, 10.9 tok/s (with several GPUs in the machine, set `CUDA_VISIBLE_DEVICES` to one):
@@ -69,27 +69,21 @@ lower `--moe-cache-mib`. With less free RAM, keep more layers on the card and us
 | 1 | layers 26-37 | 22500 | - | 10.17 |
 | **1** | **layers 26-35** | **29500** | **-** | **10.75, 10.84, 10.95, 10.93, 10.99** |
 | **1** | **layers 26-35** | **23000** | **1 token** | **11.62, 11.33, 11.57, 11.50** |
-| 1 | layers 26-29, [Xylolabs IQ2_S](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) weights | 58500 | - | 14.86 |
-| **1** | **layers 26-27, [Xylolabs IQ2_S](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) weights** | **57000** | **1 token** | **17.53** |
+| 1 | layers 26-29, this repo's IQ2_S file | 58500 | - | 14.53 |
+| **1** | **layers 26-27, this repo's IQ2_S file** | **57000** | **1 token** | **16.80** |
 | 2 | layers 26-53 | off | - | 7.95 |
 | 2 | layers 26-53 | 54000 | - | 18.91 |
 | 2 | layers 26-30, 39-43 | 108000 | - | 19.71 |
 | 2 | layers 26-30, 39-43 | 108000 | 1 token | 25.85, 25.90, 26.22 |
 | **2** | **layers 26-30, 39-43** | **108000** | **2 tokens** | **26.55, 26.40, 26.48** |
 
-- **The IQ2_S rows are a record: that file is not available at the moment.** The IQ2_S file was removed by its publisher on 2026-12-30. They use Xylolabs' smaller quant (217 GiB), without and with this repo's draft head. Measured in the same session, this build gave 11.00 tok/s, or
-  11.89 with the draft head. Over 8 tasks IQ2_S + draft head was 44.8% faster than this build with the draft head (geometric mean, single runs). That compares two
-  different quants, not two settings of one file. Without the draft head on either side it is 33.6%, and on IQ2_S the draft head adds about 19%, each at its
-  fastest setting tried.
-  Scores with the draft head are a little lower,
-  with no significant difference: GSM8K 242/250 (this build 244, 246 with the draft head), MMLU 433/500 (438, 439), the same 16/20 refusals.
-  It gives the same MMLU answer as this build on 466 of 500 questions (93.2%), with 27 right/wrong flips. Any two of this build's four setups agree on 498 to 500,
-  with 0 to 2 flips. IQ2_S without the draft head has not been through the evals.
-  Command and limits: [model card](https://huggingface.co/HumanjavaEnterprises/GLM-5.4-upstream-GGUF#faster-option-xylolabs-iq2_s--the-draft-head).
-  The card also has a long-prompt command (67,584-token context, `-b 4096 -ub 4096`) that reads prompts 39 to 49% faster than with `-ub 2048`, with no significant loss found in [the evals](EVALS.md).
-  Optional: a [custom llama.cpp build](docs/faster-cpu-kernels.md) with AVX-512 CPU kernels runs the 8,192-token IQ2_S command about 9% faster than stock (+7.7 to +10.5% by task),
-  with the same replies on the 8 tasks. The evals were run on stock.
-  Weights: GLM-5.4 License, Copyright (c) 2026 Z.AI; quantization Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
+- **The IQ2_S rows** use a second, smaller file from this repo (216.9 GiB), quantized from the BF16 release with the same importance matrix. In the same session this build with the draft head gave 12.03 tok/s.
+  Over 8 tasks IQ2_S is 41% faster than this build, both with the draft head (geometric mean, 35 to 46% by task). That compares two different files, not two settings of one file.
+  Scores with the draft head show no significant loss: GSM8K 244/250 (this build 246, p = 0.50), MMLU 437/500 (439, p = 0.82), 18/20 refusals (16, p = 0.50). That is not proof of equal quality. Which borderline prompts are declined changes with the settings: both extra refusals are answered with the long-prompt command, and another prompt is declined.
+  Perplexity is 3.298 against 3.237. On WikiText-2 the file is 8% further from BF16 than this build, and 27% further than the IQ2_S Xylolabs published until 2026-12-30, whose type per tensor it follows; the cause was not tested.
+  It needs about 207,500 MiB of free RAM and 88,100 MiB of VRAM. Command and limits: [model card](https://huggingface.co/HumanjavaEnterprises/GLM-5.4-upstream-GGUF#faster-option-iq2_s--the-draft-head). Method and data: [EVALS.md](EVALS.md#faster-option-iq2_s--the-draft-head).
+  **Long prompts:** the model card also has a command with a 67,584-token context. It reads prompts 39 to 50% faster than the same setup with `-ub 2048`, and needs about 208,300 MiB of free RAM and 95,385 MiB of VRAM.
+  **Optional:** a [custom llama.cpp build](docs/faster-cpu-kernels.md) with faster CPU kernels runs the 8,192-token IQ2_S command about 9% faster than stock.
 
 Over the whole eval run (≈19,000 tokens, token-weighted) that is 10.2 tok/s for the first release (older
 llama.cpp build), 11.6 tuned on one card, 12.5 with the draft head added, and 30.2 on two cards.
@@ -134,18 +128,19 @@ texts (replies B, WikiText-2 and held-out); this build is closer on replies A an
 Their method: BF16 probabilities from a PyTorch version that loads one layer at a time, compared over the second half of each window of text. Replies A and B
 are 24 and 19 windows of 1,024 tokens, written by an earlier Xylolabs IQ3_S and by a shardiolabs quant (LoopAware-IQ2). WikiText-2 is 80 windows of 512 tokens. Held-out and chat are 40 windows
 each; their length is not given. This build was scored by their PyTorch reader and the other two in llama.cpp; where both ran, they differ by at most 1.1%. No error ranges are given. This repo has since
-measured the same three files against BF16: on 80 WikiText-2 windows its mean KL is within 1.2% of the values above. The other columns have not been reproduced here.
+measured these three files against BF16: on 80 WikiText-2 windows its mean KL is within 1.2% of the values above. The other columns have not been reproduced here.
 
 ### Closeness to full precision (measured here)
-The same three files on WikiText-2 (96 windows of 512 tokens, 95% intervals), lower KL is closer:
+Four files on WikiText-2 (96 windows of 512 tokens, 95% intervals), lower KL is closer. Xylolabs IQ2_S is the version its publisher removed on 2026-12-30:
 
 | file | size | mean KL | 99.9% KL | same top token |
 |---|---|---|---|---|
 | Xylolabs IQ2_M | 268.5 GB | 0.140 [0.128, 0.153] | 4.09 [3.54, 4.74] | 89.1% [88.3, 89.8] |
 | Xylolabs IQ2_S | 232.9 GB | 0.255 [0.232, 0.278] | 5.67 [5.20, 5.82] | 84.7% [83.9, 85.5] |
 | **this build (IQ2_XS)** | 269.2 GB | 0.300 [0.274, 0.325] | 6.12 [5.49, 6.81] | 83.0% [82.2, 83.9] |
+| this repo's IQ2_S | 232.9 GB | 0.324 [0.296, 0.350] | 5.88 [5.59, 6.49] | 81.8% [80.9, 82.8] |
 
-This build is the furthest of the three from BF16 on this text. KL is distance from BF16, not answer quality. Chat, code and tool-call text, the method, what each file was calibrated on and all hashes are in
+On this text Xylolabs' two files are closer to BF16 than this repo's two. This repo's IQ2_S has the same size and the same type per tensor as Xylolabs' IQ2_S and is 27% further from BF16 (ratio 1.27 [1.23, 1.31]); the cause was not tested. It is 8% further than this build (1.08 [1.05, 1.11]). KL is distance from BF16, not answer quality. Chat, code and tool-call text, the method, what each file was calibrated on and all hashes are in
 [KL-TABLE.md](KL-TABLE.md). Compare publishers on WikiText-2 only: the chat and tool-call text shares sources with this build's importance matrix.
 
 ## What to know
@@ -175,6 +170,8 @@ Full steps in [build/README.md](build/README.md). In short:
    covered in every MoE layer.
 5. **Final quant** with that imatrix and the same map, then `llama-gguf-split --split-max-size 45G`.
 
+The smaller IQ2_S file uses steps 1, 4 and 5 with its own map, [`glm54-iq2s-typemap.txt`](build/recipes/glm54-iq2s-typemap.txt).
+
 Tests: `python -m pytest -q tests` checks the type-map tool against GLM-5.4's config (no model files needed).
 
 ## Same recipe, other models
@@ -190,6 +187,7 @@ Tests: `python -m pytest -q tests` checks the type-map tool against GLM-5.4's co
 - Tuning ideas: fewer pinned layers and a shared expert cache from
   [Baekpica/GLM-5.4-VQ-GGUF](https://huggingface.co/Baekpica/GLM-5.4-VQ-GGUF); a standalone draft head from
   [shardiolabs/GLM-5.4-GGUF](https://huggingface.co/shardiolabs/GLM-5.4-GGUF).
+- The type per tensor of the IQ2_S file: from the IQ2_S quant by [Xylolabs](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) (Jiyong Youn), which its publisher removed on 2026-12-30. None of its weights are used.
 - Calibration data: permissively licensed public datasets, listed in
   [SOURCES.md](https://github.com/HumanjavaEnterprises/deepseek-v41-upstream/blob/main/build/calibration/SOURCES.md).
   Wikipedia and WikiText content is CC BY-SA (Wikipedia contributors).

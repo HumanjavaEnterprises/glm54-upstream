@@ -31,6 +31,15 @@ Total 250.7 GiB, 2.90 bits per weight; the routed experts average 2.75. Change i
 anchored (`^name$`), because `--tensor-type-file` patterns are regex searches. `--check` proves the map covers every tensor
 of the real GGUF with two or more dimensions.
 
+## The smaller file: IQ2_S (`recipes/glm54-iq2s-typemap.txt`)
+The same BF16 GGUF and the same imatrix with another map, 216.9 GiB, 2.51 bits per weight. No new bootstrap or calibration run is needed:
+```bash
+llama-quantize --max-buffer-size 2048 --imatrix GLM-5.4.imatrix.gguf --tensor-type-file recipes/glm54-iq2s-typemap.txt \
+  BF16-00001-of-00033.gguf GLM-5.4-IQ2_S-onecard.gguf IQ2_S 32
+llama-gguf-split --split --split-max-size 45G GLM-5.4-IQ2_S-onecard.gguf GLM-5.4-IQ2_S-onecard
+```
+The type of every tensor follows the IQ2_S that [Xylolabs](https://huggingface.co/Xylolabs/GLM-5.4-GGUF) published until 2026-12-30; none of its weights are used.
+
 ## Bootstrap (step 4)
 `llama-quantize` refuses the 2-bit IQ types without an imatrix. `make-uniform-imatrix.py` writes a flat all-ones imatrix (the
 same as no weighting), so the bootstrap is made at the final map and runs in the same placement. It only supplies

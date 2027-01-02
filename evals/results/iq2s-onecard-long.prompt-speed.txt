@@ -1,0 +1,12 @@
+GLM-5.4-IQ2_S-onecard + draft head, -c 67584, stock llama.cpp 29bf7a1b, one RTX PRO 6000 Blackwell Max-Q (300 W limit, Gen4 link), 2027-01-01, one session.
+Prompt tok/s, cold, mean +- sd, (n) = repeats not disturbed by other programs, of 3, 3 and 2.
+
+row          -b and -ub  --moe-cache-mib  4096                 16384                65536         VRAM MiB
+ub2048       2048        57000            182.81 +- 0.13 (3)   168.78 +- 0.30 (2)   153.08 (1)    94113
+ub2048-end   2048        57000            182.74 +- 0.38 (3)   168.73 +- 0.08 (2)   152.92 (1)    94113
+ub4096       4096        53500            273.45 +- 0.56 (3)   249.28 +- 0.42 (3)   213.14 (1)    95385
+
+All repeats at 65536: 153.11, 152.99 and 213.29.
+Writing speed, ub4096, undisturbed runs, geometric mean of 7 of the 8 tasks (the eighth was disturbed in both runs):
+against ub2048, the faster 2048 row: first run +0.3%, second run +1.2%; largest loss on one task 3.5%.
+against the mean of the two 2048 rows: first run +1.1%, second run +1.6%.

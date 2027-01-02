@@ -51,11 +51,11 @@ the outputs named.
 **Provenance chain:**
 1. `zai-org/GLM-5.4-BF16`, revision `a546af7b525aac32187222e5fcff6a67ed960a08` (GLM-5.4 License)
 2. → `convert_hf_to_gguf.py` → BF16 GGUF
-3. → `llama-quantize --imatrix <published imatrix> --tensor-type-file build/recipes/glm54-onecard-typemap.txt`
+3. → `llama-quantize --imatrix <published imatrix> --tensor-type-file build/recipes/glm54-onecard-typemap.txt` (the main file, IQ2_XS) or `build/recipes/glm54-iq2s-typemap.txt` (the smaller file, IQ2_S)
 4. → `llama-gguf-split --split-max-size 45G`
 5. → the Hugging Face files, with `SHA256SUMS` published beside them.
 
-Steps 2-4 ran on llama.cpp PR #35707 at `24cc58d7`. The merged version (`29bf7a1b`, release `b13688`) differs from it only
+Steps 2-4 ran on llama.cpp PR #35707 at `24cc58d7`, except that the IQ2_S file was split with the merged version. The merged version (`29bf7a1b`, release `b13688`) differs from it only
 in the order of two `case` lines. The published files were loaded and tested on the merged version.
 
 The recipe in [build/README.md](build/README.md) reproduces the build from the BF16 release.
